@@ -16,6 +16,7 @@ import { sampleSnapshot, hasSample, removeSample } from "./sample";
 
 export { randomUUID as uid } from "./uuid";
 import { randomUUID as uid } from "./uuid";
+import { AI_SERVICES, LOCAL_SERVERS, type AiKind } from "@coverlens/core/ai-services";
 const PAGES = [
   ["overview", "Overview"], ["agreements", "Agreements"], ["coverage", "Coverage grid"], ["offer", "Check an offer"], ["ask", "Ask a question"],
   ["calendar", "Calendar"], ["documents", "Documents"], ["history", "Decisions and claims"], ["calculators", "Calculators"], ["backup", "Backup and privacy"], ["about", "About"],
@@ -57,7 +58,8 @@ export type AskResult = { costPence: number; skipped: string[] } & ({ found: tru
 export type OfferAiResult = { costPence: number; skipped: string[]; dropped: number; notFound: string[]; findings: { event: string; state: "covered" | "excluded" | "conditional"; agreement: string; name: string; page: number; quote: string }[] };
 type Ctx = { ai?: AiClient; ownKey?: OwnKeyControl; reload: () => Promise<void>; personal: boolean; s: Snapshot; today: string; save: (next: Snapshot) => Promise<void>; store: Store; go: (p: Page) => void; flash: (m: string) => void; run: (fn: () => Promise<void>) => void };
 
-export type OwnKeyControl = { on: boolean; remembered: boolean; capPence: number; switchOn(key: string, remember: boolean, capPence: number): Promise<void>; switchOff(): void; setCap(pence: number): void };
+export type OwnKeyService = { kind: AiKind; model: string; baseUrl?: string };
+export type OwnKeyControl = { on: boolean; remembered: boolean; capPence: number; service: OwnKeyService | null; switchOn(service: OwnKeyService, key: string, remember: boolean, capPence: number): Promise<void>; switchOff(): void; setCap(pence: number): void };
 export function App({ store, today, edition = "public", ai, ownKey }: { store: Store; today: string; edition?: "public" | "personal"; ai?: AiClient; ownKey?: OwnKeyControl }) {
   const personal = edition === "personal";
   const [s, setS] = useState<Snapshot | null>(null);
@@ -894,26 +896,42 @@ function About({ personal }: Ctx) {
 // AI with the person's own Anthropic key (public edition). Off unless switched on here.
 function OwnKeyPanel({ ownKey, flash, run }: { ownKey: OwnKeyControl; flash: (m: string) => void; run: Ctx["run"] }) {
   const [cap, setCap] = useState((ownKey.capPence / 100).toFixed(2));
+  const [kind, setKind] = useState<AiKind>(ownKey.service?.kind ?? "anthropic"), svc = AI_SERVICES[kind];
+  const [model, setModel] = useState(ownKey.service?.kind === kind ? ownKey.service.model : svc.model);
+  const [server, setServer] = useState<keyof typeof LOCAL_SERVERS>(ownKey.service?.baseUrl === LOCAL_SERVERS.lmstudio ? "lmstudio" : "ollama");
+  const local = kind === "local", origin = typeof location === "undefined" ? "" : location.origin;
+  const pick = (k: AiKind) => { setKind(k); setModel(ownKey.service?.kind === k ? ownKey.service.model : AI_SERVICES[k].model); };
   const on = (e: React.SyntheticEvent<HTMLFormElement>) => { e.preventDefault(); const f = new FormData(e.currentTarget as HTMLFormElement); run(async () => {
-    const key = field(f, "key"), pence = parsePounds(field(f, "cap") || "5");
-    if (!/^sk-ant-[A-Za-z0-9_-]{20,}$/.test(key)) throw new Error("That does not look like an Anthropic API key. It starts with sk-ant-");
-    if (pence < 1) throw new Error("Set a monthly limit of at least 1p");
-    await ownKey.switchOn(key, f.get("remember") === "on", pence);
+    const key = local ? "" : field(f, "key"), pence = parsePounds(field(f, "cap") || "5"), m = model.trim();
+    if (!local && svc.keyPattern && !svc.keyPattern.test(key)) throw new Error(`That does not look like a valid ${svc.label.replace(/ \(.*\)$/, "")} key. It starts with ${svc.keyHint.replace("...", "")}`);
+    if (!m) throw new Error(local ? "Enter the name of the model you run, for example llama3.3" : "Enter a model name");
+    if (pence < 1 && !local) throw new Error("Set a monthly limit of at least 1p");
+    await ownKey.switchOn({ kind, model: m, ...(local ? { baseUrl: LOCAL_SERVERS[server] } : {}) }, key, f.get("remember") === "on", Math.max(pence, 1));
     flash("AI is on. Ask a question is in the menu; Documents and Agreements can now read your documents.");
   }); };
+  const using = ownKey.service ? `${AI_SERVICES[ownKey.service.kind].label}, model ${ownKey.service.model}` : "";
   return <section className="card ownkey"><h2>AI with your own key</h2>
     {ownKey.on ? <>
-      <p>AI is on{ownKey.remembered ? ", and your key is remembered in this browser" : " for this visit; the key is forgotten when you close the page"}. Only the pages of documents you choose to read, and your question, go to Anthropic with your key. Anthropic does not use API data for training. Everything else stays in this browser.</p>
-      <form className="row" onSubmit={(e: React.SyntheticEvent<HTMLFormElement>) => { e.preventDefault(); run(async () => { const p = parsePounds(cap); if (p < 1) throw new Error("Set a monthly limit of at least 1p"); ownKey.setCap(p); flash("Monthly limit saved."); }); }}>
-        <label>Monthly limit (£)<input name="cap" inputMode="decimal" value={cap} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setCap(e.target.value)} /></label><button className="secondary">Save limit</button></form>
+      <p>AI is on with {using}{ownKey.remembered ? ", remembered in this browser" : " for this visit; it is forgotten when you close the page"}. {ownKey.service?.kind === "local" ? "Your documents go only to the model on this computer." : "Only the pages of documents you choose to read, and your question, go to that service with your key."} Everything else stays in this browser.</p>
+      {ownKey.service?.kind !== "local" && <form className="row" onSubmit={(e: React.SyntheticEvent<HTMLFormElement>) => { e.preventDefault(); run(async () => { const p = parsePounds(cap); if (p < 1) throw new Error("Set a monthly limit of at least 1p"); ownKey.setCap(p); flash("Monthly limit saved."); }); }}>
+        <label>Monthly limit (£)<input name="cap" inputMode="decimal" value={cap} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setCap(e.target.value)} /></label><button className="secondary">Save limit</button></form>}
       <div className="row"><button className="secondary" onClick={() => { ownKey.switchOff(); flash("AI switched off and your key forgotten in this browser."); }}>Switch off and forget my key</button></div>
     </> : <>
-      <p>Optional. With your own Anthropic API key, CoverLens can fill in agreements from documents, read what they cover and answer questions from them, with the page each answer comes from. You pay Anthropic directly, usually a few pence per document. Without a key, CoverLens never connects anywhere.</p>
+      <p>Optional. With your own AI key, or a model running on your computer, CoverLens can fill in agreements from documents, read what they cover and answer questions from them, with the page each answer comes from. You pay the AI service directly, usually a few pence per document; a local model is free. Without AI switched on, CoverLens never connects anywhere.</p>
       <form className="form" onSubmit={on} autoComplete="off">
-        <label className="wide">Anthropic API key<input name="key" type="password" autoComplete="off" spellCheck={false} placeholder="sk-ant-..." required /></label>
-        <label>Monthly limit (£)<input name="cap" inputMode="decimal" defaultValue={(ownKey.capPence / 100).toFixed(2)} /></label>
-        <label className="check wide"><input type="checkbox" name="remember" />Remember my key in this browser (otherwise it is forgotten when you close the page)</label>
-        <p className="wide muted small">Your key is never part of your records or backups and is sent only to Anthropic. Create a key at console.anthropic.com and give it a spending limit there too. Life and health documents are only read if you tick the box each time.</p>
+        <label className="wide">AI service<select name="kind" value={kind} onChange={(e: React.ChangeEvent<HTMLSelectElement>) => pick(e.target.value as AiKind)}>
+          {(Object.keys(AI_SERVICES) as AiKind[]).map(k => <option key={k} value={k}>{AI_SERVICES[k].label}</option>)}</select></label>
+        {local ? <>
+          <label>Program<select value={server} onChange={(e: React.ChangeEvent<HTMLSelectElement>) => setServer(e.target.value as keyof typeof LOCAL_SERVERS)}><option value="ollama">Ollama</option><option value="lmstudio">LM Studio</option></select></label>
+          <label>Model name<input name="model" value={model} placeholder={server === "ollama" ? "for example llama3.3" : "the model loaded in LM Studio"} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setModel(e.target.value)} /></label>
+          <p className="wide muted small">{server === "ollama" ? <>Ollama must allow this site once. On a Mac, run <code>launchctl setenv OLLAMA_ORIGINS "{origin}"</code> in Terminal and restart Ollama; on Windows, add the user variable OLLAMA_ORIGINS with the value {origin}.</> : <>In LM Studio, start the local server and switch on CORS in its server settings.</>} Your browser may ask to allow this site to reach this computer: allow it. Small models find less; answers are still checked against your documents.</p>
+        </> : <>
+          <label className="wide">{svc.label.replace(/ \(.*\)$/, "")} API key<input name="key" type="password" autoComplete="off" spellCheck={false} placeholder={svc.keyHint} required /></label>
+          <label>Model<input name="model" value={model} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setModel(e.target.value)} /></label>
+          <label>Monthly limit (£)<input name="cap" inputMode="decimal" defaultValue={(ownKey.capPence / 100).toFixed(2)} /></label>
+        </>}
+        <label className="check wide"><input type="checkbox" name="remember" />Remember {local ? "this choice" : "my key"} in this browser (otherwise it is forgotten when you close the page)</label>
+        {!local && <p className="wide muted small">Your key is never part of your records or backups and is sent only to {svc.label.replace(/ \(.*\)$/, "")}. Create a key at {svc.keyUrl} and give it a spending limit there too.{kind === "openrouter" ? " OpenAI's own service does not accept calls from web pages, so OpenAI models are used through OpenRouter." : ""} Life and health documents are only read if you tick the box each time.</p>}
         <div className="actions"><button>Switch on AI</button></div>
       </form>
     </>}

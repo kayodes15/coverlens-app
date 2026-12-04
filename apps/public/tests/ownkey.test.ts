@@ -56,3 +56,19 @@ describe("own key AI", () => {
     expect(p.calls).toBe(0);
   });
 });
+
+describe("other AI services", () => {
+  it("uses the cost the service reports, when it reports one", async () => {
+    const store = await household();
+    const p = { model: "openai/gpt-5.4", async complete() { return { text: "[]", inputTokens: 100, outputTokens: 10, costMicroUsd: 250_000 }; } };
+    const ai = makeOwnKeyAi(store, { kind: "openrouter", key: "k", capPence: 500, provider: p, now });
+    await ai.extract("d1", "a1", false);
+    expect((await ai.status()).spentPence).toBe(20);   // 25 cents at 80p a dollar
+  });
+  it("a model on this computer is free, so the monthly limit does not stop it", async () => {
+    const store = await household(), p = fake([]);
+    const ai = makeOwnKeyAi(store, { kind: "local", key: "", model: "llama3.3", capPence: 1, provider: p, now });
+    await ai.extract("d1", "a1", false);
+    expect(p.calls).toBe(1); expect((await ai.status()).spentPence).toBe(0);
+  });
+});

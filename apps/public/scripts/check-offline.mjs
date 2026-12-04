@@ -1,7 +1,9 @@
 // Release gate for the public build. The page itself cannot send data anywhere: no network code
-// outside the offline worker, and a CSP that allows one connection only, to api.anthropic.com.
-// That connection is used only by the own key AI files (Stage 4), which the page loads only after
-// the person switches AI on with their own key.
+// outside the offline worker, and a CSP that allows connections only to the AI services a person
+// can choose (Anthropic, Google Gemini, OpenRouter, or a model on their own computer). Those are
+// used only by the own key AI files, which the page loads only after the person switches AI on.
+const CONNECT = ["https://api.anthropic.com", "https://generativelanguage.googleapis.com", "https://openrouter.ai", "http://localhost:11434", "http://127.0.0.1:11434", "http://localhost:1234", "http://127.0.0.1:1234"];
+const AI_HOSTS = new Set(CONNECT.map(u => new URL(u).hostname));
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, extname, basename } from "node:path";
 
@@ -27,26 +29,28 @@ for (const f of files) {
   for (const m of text.matchAll(/https?:\/\/([a-z0-9.-]+)/gi)) {
     const host = m[1];
     if (NAMES.test(host) || (reader && PDF_NAMES.test(host))) continue;
-    if (host === "api.anthropic.com" && (connector || (name === "index.html" && f === join(dir, "index.html")))) continue;
+    if (AI_HOSTS.has(host) && (connector || name === "index.html")) continue;
+    // The local model choices (localhost addresses) are shown in settings; the CSP limits the ports.
+    if ((host === "localhost" || host === "127.0.0.1") && /index-[\w-]+\.js$/.test(name)) continue;
     problems.push(`${f}: refers to ${m[0]}`);
   }
 }
 const html = readFileSync(join(dir, "index.html"), "utf8");
 const csp = /http-equiv="Content-Security-Policy" content="([^"]+)"/.exec(html)?.[1] ?? "";
 const connect = /connect-src ([^;]+)/.exec(csp)?.[1]?.trim();
-if (connect !== "https://api.anthropic.com") problems.push(`index.html: CSP connect-src must be exactly https://api.anthropic.com (found ${connect ?? "none"})`);
+if (connect !== CONNECT.join(" ")) problems.push(`index.html: CSP connect-src must be exactly the AI services (found ${connect ?? "none"})`);
 if ((/script-src ([^;]+)/.exec(csp)?.[1] ?? "").trim() !== "'self'") problems.push("index.html: script-src must be 'self' only");
 if (/<script(?![^>]*\bsrc=)[^>]*>/i.test(html.replace(/<script[^>]*type="application\/ld\+json"[^>]*>/gi, ""))) problems.push("index.html: inline script found");
 // The Cloudflare headers file must say the same as the page.
 try {
   const headers = readFileSync(join(dir, "_headers"), "utf8"), hc = /connect-src ([^;\n]+)/.exec(headers)?.[1]?.trim();
-  if (hc !== "https://api.anthropic.com") problems.push(`_headers: CSP connect-src must be exactly https://api.anthropic.com (found ${hc ?? "none"})`);
+  if (hc !== CONNECT.join(" ")) problems.push(`_headers: CSP connect-src must be exactly the AI services (found ${hc ?? "none"})`);
   if (!/frame-ancestors 'none'/.test(headers)) problems.push("_headers: CSP must forbid framing");
 } catch { problems.push("_headers: missing"); }
 const sw = readFileSync(join(dir, "sw.js"), "utf8");
 if (!/url\.origin !== self\.location\.origin/.test(sw)) problems.push("sw.js: must ignore other origins");
 if (seen.connector !== 1) problems.push(`expected one own key AI file, found ${seen.connector}`);
 // The entry bundle must not contain the connector: it is loaded on demand only.
-for (const f of files.filter(x => /index-[\w-]+\.js$/.test(x))) if (/api\.anthropic\.com|x-api-key/.test(readFileSync(f, "utf8"))) problems.push(`${f}: the AI connector must not be in the entry bundle`);
+for (const f of files.filter(x => /index-[\w-]+\.js$/.test(x))) if (/api\.anthropic\.com|generativelanguage|openrouter\.ai\/api|x-api-key|x-goog-api-key/.test(readFileSync(f, "utf8"))) problems.push(`${f}: the AI connector must not be in the entry bundle`);
 if (problems.length) { console.error("Release check FAILED:\n" + problems.join("\n")); process.exit(1); }
-console.log(`Release check passed: ${files.length} files; no network code outside the offline worker and the on demand own key AI files; CSP connect-src https://api.anthropic.com only.`);
+console.log(`Release check passed: ${files.length} files; no network code outside the offline worker and the on demand own key AI files; CSP connect-src limited to the ${CONNECT.length} AI service addresses.`);

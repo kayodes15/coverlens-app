@@ -4,7 +4,7 @@
 // answer passes the same quote checks as the private edition before it is shown or saved.
 import { londonDateAt, reviewFact, resolveCurrentVersion, CoverageEvents, Category, FieldRegistry, type Fact } from "@coverlens/core";
 import {
-  ClaudeProvider, DEFAULT_PRICING, costMicroUsd, estimateMicroUsd, microUsdToPence, type Provider,
+  makeProvider, pricingFor, AI_SERVICES, costMicroUsd, estimateMicroUsd, microUsdToPence, type Provider, type AiKind,
   buildPrompt, parseReply, buildDetectPrompt, parseDetectReply, buildAskPrompt, parseAskReply, buildOfferPrompt, parseOfferReply,
 } from "@coverlens/core/ai";
 import type { AiClient, DetectResult } from "../App";
@@ -13,7 +13,6 @@ import { agreementStatus, type Snapshot } from "../model";
 import { verifyDetect, proposalsFrom, proposalView, houseRecords, materialChars, refusal, verifyAsk, verifyOffer, type Material, type Proposal } from "./checks";
 import { readSpend, addSpend } from "./ownkeySettings";
 
-export const MODEL = "claude-sonnet-5-5";
 const MAX_PAGES = 150, MAX_CHARS = 600_000, DETECT_PAGES = 30, MAX_OUTPUT = 8000, ASK_OUTPUT = 4000, OFFER_OUTPUT = 6000;
 const label = (id: string) => FieldRegistry[id]?.label ?? id;
 
@@ -42,20 +41,22 @@ export async function pageTexts(blob: Blob, mime: string, o: { firstPages?: numb
   } finally { await task.destroy(); }
 }
 
-export type OwnKeyOptions = { key: string; capPence: number; provider?: Provider; now?: () => number };
+export type OwnKeyOptions = { kind?: AiKind; key: string; model?: string; baseUrl?: string; capPence: number; provider?: Provider; now?: () => number };
 
 export function makeOwnKeyAi(store: Store, o: OwnKeyOptions): AiClient & { keepsUploads: false } {
-  const provider = o.provider ?? new ClaudeProvider(o.key, MODEL, 120_000, true);
+  const kind = o.kind ?? "anthropic", local = kind === "local";
+  const provider = o.provider ?? makeProvider({ kind, key: o.key, model: o.model || AI_SERVICES[kind].model, ...(o.baseUrl ? { baseUrl: o.baseUrl } : {}) });
   const now = () => o.now?.() ?? Date.now(), today = () => londonDateAt(now()), month = () => today().slice(0, 7);
-  const pricing = DEFAULT_PRICING;
+  // A model on this computer costs nothing, so the monthly limit does not apply to it.
+  const pricing = pricingFor(kind);
   const spentPence = () => microUsdToPence(pricing, readSpend(month()));
   const guard = (chars: number, maxOutput: number) => {
-    if (microUsdToPence(pricing, readSpend(month()) + estimateMicroUsd(pricing, chars, maxOutput)) > o.capPence)
+    if (!local && microUsdToPence(pricing, readSpend(month()) + estimateMicroUsd(pricing, chars, maxOutput)) > o.capPence)
       throw new Error(`This month's AI limit of ${(o.capPence / 100).toFixed(2)} pounds would be passed. Change it in Backup and privacy, or wait until next month.`);
   };
   const call = async (system: string, user: string, maxOutput: number) => {
     const r = await provider.complete(system, user, maxOutput);
-    const micro = costMicroUsd(pricing, r.inputTokens, r.outputTokens);
+    const micro = r.costMicroUsd ?? costMicroUsd(pricing, r.inputTokens, r.outputTokens);
     addSpend(month(), micro);
     return { text: r.text, costPence: microUsdToPence(pricing, micro) };
   };
@@ -82,7 +83,7 @@ export function makeOwnKeyAi(store: Store, o: OwnKeyOptions): AiClient & { keeps
 
   return {
     keepsUploads: false,
-    status: async () => ({ enabled: true, spentPence: spentPence(), capPence: o.capPence, model: provider.model }),
+    status: async () => ({ enabled: true, spentPence: spentPence(), capPence: local ? 0 : o.capPence, model: `${AI_SERVICES[kind].label.replace(/ \(.*\)$/, "")}, ${provider.model}` }),
 
     async detect(files) {
       const docs: string[][] = [];

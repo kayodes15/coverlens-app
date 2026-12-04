@@ -2,6 +2,8 @@
 // page text and a person confirms each item before anything is saved.
 import { z } from "zod";
 import { FieldRegistry } from "./models.js";
+import { AI_SERVICES, LOCAL_SERVERS, type AiKind } from "./aiServices.js";
+export { AI_SERVICES, LOCAL_SERVERS, type AiKind };
 
 /** The AI service refused or failed a request. Its own explanation is kept (it never contains the key). */
 // A random marker around document text, so text inside a document cannot pose as instructions.
@@ -9,7 +11,8 @@ const fenceId = () => Array.from(globalThis.crypto.getRandomValues(new Uint8Arra
 export class AiServiceError extends Error {
   constructor(readonly status: number, readonly detail: string) { super(`AI service error ${status}${detail ? ": " + detail : ""}`); }
 }
-export type Completion = { text: string; inputTokens: number; outputTokens: number };
+/** costMicroUsd: the real charge when the service reports it (OpenRouter); otherwise priced from tokens. */
+export type Completion = { text: string; inputTokens: number; outputTokens: number; costMicroUsd?: number };
 export interface Provider { readonly model: string; complete(system: string, user: string, maxTokens: number): Promise<Completion> }
 
 // Claude through the paid API (never a free tier). Prices in micro US dollars per token.
@@ -31,6 +34,61 @@ export class ClaudeProvider implements Provider {
     const body = await r.json() as { content?: { type: string; text?: string }[]; usage?: { input_tokens?: number; output_tokens?: number } };
     return { text: (body.content ?? []).filter(c => c.type === "text").map(c => c.text ?? "").join(""), inputTokens: body.usage?.input_tokens ?? 0, outputTokens: body.usage?.output_tokens ?? 0 };
   }
+}
+
+async function failed(r: Response): Promise<never> {
+  const b = await r.json().catch(() => ({})) as { error?: { type?: string; message?: string; status?: string } | string; message?: string };
+  const e = b.error, msg = typeof e === "string" ? e : e?.message ?? e?.status ?? e?.type ?? b.message ?? "";
+  throw new AiServiceError(r.status, String(msg).slice(0, 300));
+}
+
+// Google Gemini (generateContent), called with the person's own key from the page.
+export class GeminiProvider implements Provider {
+  constructor(private readonly apiKey: string, readonly model: string, private readonly timeoutMs = 120_000) {}
+  async complete(system: string, user: string, maxTokens: number): Promise<Completion> {
+    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(this.model)}:generateContent`, {
+      method: "POST", signal: AbortSignal.timeout(this.timeoutMs),
+      headers: { "content-type": "application/json", "x-goog-api-key": this.apiKey },
+      body: JSON.stringify({ system_instruction: { parts: [{ text: system }] }, contents: [{ role: "user", parts: [{ text: user }] }],
+        generationConfig: { maxOutputTokens: maxTokens, thinkingConfig: { thinkingLevel: "low" } } }),
+    });
+    if (!r.ok) return failed(r);
+    const b = await r.json() as { candidates?: { content?: { parts?: { text?: string; thought?: boolean }[] } }[]; usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number; thoughtsTokenCount?: number } };
+    const parts = b.candidates?.[0]?.content?.parts ?? [], u = b.usageMetadata ?? {};
+    return { text: parts.filter(p => !p.thought).map(p => p.text ?? "").join(""), inputTokens: u.promptTokenCount ?? 0, outputTokens: (u.candidatesTokenCount ?? 0) + (u.thoughtsTokenCount ?? 0) };
+  }
+}
+
+// Any service with the OpenAI chat completions format: OpenRouter (which also reaches OpenAI's
+// models, as OpenAI itself does not accept calls from web pages) and local models (Ollama, LM Studio).
+export class ChatCompletionsProvider implements Provider {
+  constructor(private readonly baseUrl: string, private readonly apiKey: string | null, readonly model: string, private readonly timeoutMs = 300_000) {}
+  async complete(system: string, user: string, maxTokens: number): Promise<Completion> {
+    const local = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?\//.test(this.baseUrl);
+    const init: RequestInit & { targetAddressSpace?: string } = {
+      method: "POST", signal: AbortSignal.timeout(this.timeoutMs),
+      headers: { "content-type": "application/json", ...(this.apiKey ? { authorization: `Bearer ${this.apiKey}` } : {}), ...(this.baseUrl.startsWith("https://openrouter.ai/") ? { "x-title": "CoverLens" } : {}) },
+      body: JSON.stringify({ model: this.model, max_tokens: maxTokens, messages: [{ role: "system", content: system }, { role: "user", content: user }] }),
+      // Chrome asks the person before a page may reach their own computer.
+      ...(local ? { targetAddressSpace: "loopback" } : {}),
+    };
+    const r = await fetch(this.baseUrl.replace(/\/$/, "") + "/chat/completions", init);
+    if (!r.ok) return failed(r);
+    const b = await r.json() as { choices?: { message?: { content?: string | { type?: string; text?: string }[] } }[]; usage?: { prompt_tokens?: number; completion_tokens?: number; cost?: number } };
+    const c = b.choices?.[0]?.message?.content, text = typeof c === "string" ? c : (c ?? []).map(x => x.text ?? "").join("");
+    const cost = b.usage?.cost;
+    return { text, inputTokens: b.usage?.prompt_tokens ?? 0, outputTokens: b.usage?.completion_tokens ?? 0, ...(typeof cost === "number" ? { costMicroUsd: Math.ceil(cost * 1_000_000) } : {}) };
+  }
+}
+
+export const pricingFor = (kind: AiKind): Pricing => ({ inputMicroUsdPerToken: AI_SERVICES[kind].inUsdPerM, outputMicroUsdPerToken: AI_SERVICES[kind].outUsdPerM, pencePerUsd: 80 });
+export function makeProvider(o: { kind: AiKind; key: string; model: string; baseUrl?: string }): Provider {
+  if (o.kind === "anthropic") return new ClaudeProvider(o.key, o.model, 120_000, true);
+  if (o.kind === "gemini") return new GeminiProvider(o.key, o.model);
+  if (o.kind === "openrouter") return new ChatCompletionsProvider("https://openrouter.ai/api/v1", o.key, o.model, 180_000);
+  const base = o.baseUrl ?? LOCAL_SERVERS.ollama;
+  if (!(Object.values(LOCAL_SERVERS) as string[]).includes(base)) throw new Error("Choose Ollama or LM Studio");
+  return new ChatCompletionsProvider(base, null, o.model);
 }
 
 export type Pricing = { inputMicroUsdPerToken: number; outputMicroUsdPerToken: number; pencePerUsd: number };
