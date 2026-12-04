@@ -1,0 +1,45 @@
+{
+  "name": "@coverlens/core",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "default": "./src/index.ts"
+    },
+    "./node": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./ai": {
+      "types": "./src/ai.ts",
+      "default": "./src/ai.ts"
+    }
+  },
+  "files": [
+    "src",
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "zod": "^4.0.0"
+  },
+  "devDependencies": {
+    "typescript": "~5.9.0",
+    "vitest": "5.1.2"
+  },
+  "author": "Samuel Aikulola and Bilkisu Ibrahim",
+  "contributors": [
+    {
+      "name": "Samuel Aikulola"
+    },
+    {
+      "name": "Bilkisu Ibrahim"
+    }
+  ]
+}

@@ -1,0 +1,28 @@
+name: CI
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: .github/scripts/step.sh "npm ci" npm ci
+      - run: .github/scripts/step.sh "audit signatures" npm audit signatures
+      - run: .github/scripts/step.sh "audit" npm audit --omit=dev --audit-level=low
+      - run: .github/scripts/step.sh "typecheck" npm run typecheck
+      - run: SUMMARY=1 .github/scripts/step.sh "tests" npm test
+      - run: SUMMARY=1 .github/scripts/step.sh "build and release check" npm run build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: coverlens-site
+          path: apps/public/dist
+          retention-days: 14

@@ -1,0 +1,28 @@
+{
+  "name": "coverlens",
+  "private": true,
+  "version": "0.0.0",
+  "workspaces": [
+    "packages/core",
+    "apps/public"
+  ],
+  "scripts": {
+    "test": "npm run test --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "build": "npm run build --workspaces --if-present",
+    "release": "bash scripts/release.sh"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "author": "Samuel Aikulola and Bilkisu Ibrahim",
+  "contributors": [
+    {
+      "name": "Samuel Aikulola"
+    },
+    {
+      "name": "Bilkisu Ibrahim"
+    }
+  ],
+  "license": "MIT"
+}

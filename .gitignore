@@ -1,0 +1,14 @@
+node_modules/
+dist/
+coverage/
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.sqlite*
+*.dump
+private-data/
+uploads/
+backups/
+.DS_Store
