@@ -931,7 +931,7 @@ function OwnKeyPanel({ ownKey, flash, run }: { ownKey: OwnKeyControl; flash: (m:
           <label>Monthly limit (£)<input name="cap" inputMode="decimal" defaultValue={(ownKey.capPence / 100).toFixed(2)} /></label>
         </>}
         <label className="check wide"><input type="checkbox" name="remember" />Remember {local ? "this choice" : "my key"} in this browser (otherwise it is forgotten when you close the page)</label>
-        {!local && <p className="wide muted small">Your key is never part of your records or backups and is sent only to {svc.label.replace(/ \(.*\)$/, "")}. Create a key at {svc.keyUrl} and give it a spending limit there too.{kind === "openrouter" ? " OpenAI's own service does not accept calls from web pages, so OpenAI models are used through OpenRouter." : ""} Life and health documents are only read if you tick the box each time.</p>}
+        {!local && <p className="wide muted small">Your key is never part of your records or backups and is sent only to {svc.label.replace(/ \(.*\)$/, "")}. Create a key at {svc.keyUrl} and give it a spending limit there too.{kind === "chatgpt" ? " OpenAI's own service does not accept calls from web pages, so ChatGPT's models are reached through OpenRouter: create an OpenRouter account and key there. A ChatGPT Plus subscription or an OpenAI key cannot be used here." : ""} Life and health documents are only read if you tick the box each time.</p>}
         <div className="actions"><button>Switch on AI</button></div>
       </form>
     </>}

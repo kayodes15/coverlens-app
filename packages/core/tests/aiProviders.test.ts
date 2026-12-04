@@ -1,7 +1,7 @@
 // The AI services for the public edition, with each service simulated: request shape, reply
 // reading and cost, and that a local model can only be one of the two known programs.
 import { describe, it, expect, afterEach, vi } from "vitest";
-import { GeminiProvider, ChatCompletionsProvider, makeProvider, AiServiceError } from "../src/ai";
+import { GeminiProvider, ChatCompletionsProvider, LimitedProvider, makeProvider, AiServiceError } from "../src/ai";
 
 type Call = { url: string; init: RequestInit & { targetAddressSpace?: string } };
 function serve(status: number, body: unknown) {
@@ -46,5 +46,21 @@ describe("OpenRouter and local models", () => {
   it("local: only Ollama or LM Studio on this computer", () => {
     expect(() => makeProvider({ kind: "local", key: "", model: "m", baseUrl: "https://example.org/v1" })).toThrow(/Ollama or LM Studio/);
     expect(new ChatCompletionsProvider("http://localhost:1234/v1", null, "m").model).toBe("m");
+  });
+});
+
+describe("ChatGPT choice and local size guard", () => {
+  it("ChatGPT goes through OpenRouter with an OpenAI model", async () => {
+    const calls = serve(200, { choices: [{ message: { content: "[]" } }], usage: { prompt_tokens: 1, completion_tokens: 1 } });
+    await makeProvider({ kind: "chatgpt", key: "sk-or-test", model: "openai/gpt-5.4" }).complete("s", "u", 5);
+    expect(calls[0]!.url).toBe("https://openrouter.ai/api/v1/chat/completions");
+    expect(JSON.parse(String(calls[0]!.init.body)).model).toBe("openai/gpt-5.4");
+  });
+  it("a local model is never sent more than it can read", async () => {
+    const calls = serve(200, { choices: [{ message: { content: "[]" } }] });
+    const p = new LimitedProvider(new ChatCompletionsProvider("http://127.0.0.1:11434/v1", null, "llama3.3"), 50);
+    await expect(p.complete("rules", "x".repeat(100), 10)).rejects.toThrow(/too long for the local model/);
+    expect(calls).toHaveLength(0);
+    await p.complete("rules", "short", 10); expect(calls).toHaveLength(1); expect(p.model).toBe("llama3.3");
   });
 });

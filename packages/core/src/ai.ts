@@ -85,10 +85,22 @@ export const pricingFor = (kind: AiKind): Pricing => ({ inputMicroUsdPerToken: A
 export function makeProvider(o: { kind: AiKind; key: string; model: string; baseUrl?: string }): Provider {
   if (o.kind === "anthropic") return new ClaudeProvider(o.key, o.model, 120_000, true);
   if (o.kind === "gemini") return new GeminiProvider(o.key, o.model);
-  if (o.kind === "openrouter") return new ChatCompletionsProvider("https://openrouter.ai/api/v1", o.key, o.model, 180_000);
+  if (o.kind === "openrouter" || o.kind === "chatgpt") return new ChatCompletionsProvider("https://openrouter.ai/api/v1", o.key, o.model, 180_000);
   const base = o.baseUrl ?? LOCAL_SERVERS.ollama;
   if (!(Object.values(LOCAL_SERVERS) as string[]).includes(base)) throw new Error("Choose Ollama or LM Studio");
   return new ChatCompletionsProvider(base, null, o.model);
+}
+
+/** For local models with a small context: refuses, before calling, a request longer than the model
+ *  can read, instead of letting the model see only part of a document. */
+export class LimitedProvider implements Provider {
+  constructor(private readonly inner: Provider, private readonly maxChars: number) {}
+  get model() { return this.inner.model; }
+  complete(system: string, user: string, maxTokens: number): Promise<Completion> {
+    const n = system.length + user.length;
+    if (n > this.maxChars) return Promise.reject(new AiServiceError(413, `This is too long for the local model (${n} characters; it can read ${this.maxChars}). Choose one agreement or a shorter document.`));
+    return this.inner.complete(system, user, maxTokens);
+  }
 }
 
 export type Pricing = { inputMicroUsdPerToken: number; outputMicroUsdPerToken: number; pencePerUsd: number };

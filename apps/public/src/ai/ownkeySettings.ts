@@ -9,7 +9,7 @@ const del = (k: string) => { try { localStorage.removeItem(k); } catch { /* noth
 
 export const DEFAULT_CAP_PENCE = 500;
 /** Which service and model (not secret): kept so the choice is remembered; the key follows the key rules. */
-export type Service = { kind: "anthropic" | "gemini" | "openrouter" | "local"; model: string; baseUrl?: string };
+export type Service = { kind: "anthropic" | "chatgpt" | "gemini" | "openrouter" | "local"; model: string; baseUrl?: string };
 export function savedService(): Service | null { try { const x = JSON.parse(get(SERVICE) ?? "null"); return x && typeof x.kind === "string" ? x as Service : null; } catch { return null; } }
 export function rememberService(s: Service) { set(SERVICE, JSON.stringify(s)); }
 /** A local model needs no key; it is switched on with this marker. */
