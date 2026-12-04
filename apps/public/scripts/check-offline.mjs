@@ -14,7 +14,9 @@ const API = [/\bfetch\s*\(/, /XMLHttpRequest/, /\bWebSocket\b/, /\bEventSource\b
 const AI_CONNECTOR = /^ownkey-[\w-]+\.js$/, PDF_READER = /^pdf(\.worker\.min)?-[\w-]+\.m?js$/;
 // Identifier strings that are not connections: React error links, JSON Schema ids in zod, and XML
 // namespaces and examples inside the PDF reader.
-const NAMES = /^(react\.dev|reactjs\.org|www\.w3\.org|json-schema\.org)$/i, PDF_NAMES = /^(www\.xfa\.org|ns\.adobe\.com|www\.apache\.org|foo\.bar|example\.com)$/i;
+// Links a person may choose to open from the About page (the source code and the sister project);
+// they are not connections, and the CSP would block any connection to them.
+const NAMES = /^(react\.dev|reactjs\.org|www\.w3\.org|json-schema\.org|github\.com|costlens\.samuelaikulola\.com)$/i, PDF_NAMES = /^(www\.xfa\.org|ns\.adobe\.com|www\.apache\.org|foo\.bar|example\.com)$/i;
 const seen = { connector: 0, reader: 0 };
 for (const f of files) {
   const ext = extname(f), name = basename(f); if (![".js", ".mjs", ".html"].includes(ext)) continue;

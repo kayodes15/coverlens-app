@@ -111,3 +111,11 @@ input[type=checkbox]{accent-color:var(--accent)}
 .updates label.check{display:flex!important;flex-direction:row;align-items:flex-start;gap:10px}.updates label.check input{margin-top:3px;flex:none}
 .form.compact.edit{margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}.form.compact .wide{grid-column:1/-1}
 .readall-doc{border-top:1px solid var(--line);padding-top:8px;margin-top:8px}.readall-doc h3{font-size:15px;margin:4px 0}
+/* About: the same team section as CostLens UK */
+.info-page { max-width: 46rem; }
+.info-page h2 { margin-top: 1.4rem; }
+.team-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(.75rem, 3vw, 1.25rem); max-width: 32rem; padding: 0; margin: 1rem 0 0; list-style: none; }
+.team-card { display: grid; align-content: start; gap: .4rem; }
+.team-portrait { display: block; width: 100%; height: auto; aspect-ratio: 4 / 5; object-fit: cover; object-position: 50% 20%; border-radius: 1rem; background: #e2e8f0; margin-bottom: .2rem; }
+.team-title { color: #475569; font-size: .875rem; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; border: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

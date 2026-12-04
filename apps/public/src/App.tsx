@@ -18,7 +18,7 @@ export { randomUUID as uid } from "./uuid";
 import { randomUUID as uid } from "./uuid";
 const PAGES = [
   ["overview", "Overview"], ["agreements", "Agreements"], ["coverage", "Coverage grid"], ["offer", "Check an offer"], ["ask", "Ask a question"],
-  ["calendar", "Calendar"], ["documents", "Documents"], ["history", "Decisions and claims"], ["calculators", "Calculators"], ["backup", "Backup and privacy"],
+  ["calendar", "Calendar"], ["documents", "Documents"], ["history", "Decisions and claims"], ["calculators", "Calculators"], ["backup", "Backup and privacy"], ["about", "About"],
 ] as const;
 type Page = typeof PAGES[number][0];
 const CATEGORY_LABEL: Record<string, string> = { car_finance: "car finance", credit_card: "credit card", council_tax: "council tax" };
@@ -101,6 +101,7 @@ export function App({ store, today, edition = "public", ai, ownKey }: { store: S
         {page === "ask" && ai && <Ask {...ctx} ai={ai} />}
         {page === "calendar" && <Calendar {...ctx} />}
         {page === "documents" && <Documents {...ctx} />}
+        {page === "about" && <About {...ctx} />}
         {page === "history" && <History {...ctx} />}
         {page === "calculators" && <Calculators {...ctx} />}
         {page === "backup" && <Backup {...ctx} />}
@@ -867,6 +868,28 @@ function Calculators({ run }: Ctx) {
   </>;
 }
 
+// ---------------- About ----------------
+const PUBLIC_REPO = "https://github.com/kayodes15/coverlens-app", COSTLENS = "https://costlens.samuelaikulola.com";
+const Ext = ({ href, children }: { href: string; children: React.ReactNode }) => <a href={href} target="_blank" rel="noopener noreferrer">{children}<span className="visually-hidden"> (opens in a new tab)</span></a>;
+function About({ personal }: Ctx) {
+  return <article className="info-page">
+    <p>CoverLens is a free, independent project for the insurance, contracts and subscriptions a household already pays for: what each one covers, where two cover the same thing, renewal dates and notice periods, whether a new offer adds anything, and the history of decisions and claims.</p>
+    <p>It shows what your agreements say and what you have entered. It is information, not financial advice, and it never tells you to buy, cancel or switch.</p>
+    <h2>A sister project to CostLens UK</h2>
+    <p>CoverLens is made by the team behind <Ext href={COSTLENS}>CostLens UK</Ext>, which compares pay, relocation budgets and home ownership scenarios across the UK. The two share one look and the same approach: free, no account, and your figures stay with you.</p>
+    <h2>Privacy and code</h2>
+    <p>{personal ? "This private edition keeps your records on your own home server." : "Everything you enter stays in your browser on this device. AI is off unless you switch it on with your own key in Backup and privacy."} The software is MIT licensed and the source is public on <Ext href={PUBLIC_REPO}>GitHub</Ext>. To report an issue, use the <Ext href={`${PUBLIC_REPO}/issues`}>project issue tracker</Ext> with made up details, never your own documents.</p>
+    <section className="about-team" aria-labelledby="about-team-heading">
+      <h2 id="about-team-heading">Meet the team</h2>
+      <ul className="team-grid" role="list">
+        <li className="team-card"><img className="team-portrait" src="team/bilkisu.jpg" alt="Bilkisu Ibrahim" width={520} height={520} loading="lazy" /><strong>Bilkisu Ibrahim</strong><span className="team-title">Co-author</span></li>
+        <li className="team-card"><img className="team-portrait" src="team/samuel.jpg" alt="Samuel Aikulola" width={520} height={520} loading="lazy" /><strong>Samuel Aikulola</strong><span className="team-title">Co-author</span></li>
+      </ul>
+    </section>
+    <h2>Contact</h2>
+    <p>For questions, email <a href="mailto:ibilkisu072@gmail.com">ibilkisu072@gmail.com</a> or <a href="mailto:samuelaikulola@gmail.com">samuelaikulola@gmail.com</a>.</p>
+  </article>;
+}
 // ---------------- Backup and privacy ----------------
 // AI with the person's own Anthropic key (public edition). Off unless switched on here.
 function OwnKeyPanel({ ownKey, flash, run }: { ownKey: OwnKeyControl; flash: (m: string) => void; run: Ctx["run"] }) {
