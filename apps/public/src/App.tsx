@@ -130,7 +130,7 @@ function Overview({ s, today, go, save, flash, run, personal }: Ctx) {
   if (!s.agreements.length) return <section className="empty card">
     <h2>Start with what you already pay for</h2>
     <p><strong>Track what you pay, what is covered and when each agreement renews or needs notice.</strong></p>
-    <p>Add your insurance, contracts and subscriptions, or try CoverLens with a made up household first. {personal ? "Everything is stored on your home server." : "Everything stays in this browser."} Renewal reminders come from your own calendar: export the dates from Calendar.</p>
+    <p>Add your insurance, contracts and subscriptions, or try CoverLens with a made up household first. {personal ? "Everything is stored on your home server." : "Your records stay in this browser by default. If you switch on cloud AI and read a document, its text goes to the AI service you choose."} Renewal reminders come from your own calendar: export the dates from Calendar.</p>
     <div className="row"><button onClick={() => { openAddForm = true; go("agreements"); }}>Add an agreement</button>
       <button className="secondary" onClick={() => run(async () => { await save(sampleSnapshot(today)); flash("Sample household loaded. Remove it any time with the Remove the sample button."); })}>Try with sample data</button></div>
   </section>;
@@ -898,6 +898,8 @@ function About({ personal }: Ctx) {
 function OwnKeyPanel({ ownKey, flash, run }: { ownKey: OwnKeyControl; flash: (m: string) => void; run: Ctx["run"] }) {
   const [cap, setCap] = useState((ownKey.capPence / 100).toFixed(2));
   const [kind, setKind] = useState<AiKind>(ownKey.service?.kind ?? "anthropic"), svc = AI_SERVICES[kind];
+  // ChatGPT models are reached through OpenRouter, so the key is an OpenRouter key.
+  const keyName = kind === "chatgpt" ? "OpenRouter" : svc.label.replace(/ \(.*\)$/, "");
   const [model, setModel] = useState(ownKey.service?.kind === kind ? ownKey.service.model : svc.model);
   const [server, setServer] = useState<keyof typeof LOCAL_SERVERS>(ownKey.service?.baseUrl === LOCAL_SERVERS.lmstudio ? "lmstudio" : "ollama");
   const local = kind === "local", origin = typeof location === "undefined" ? "" : location.origin;
@@ -918,7 +920,7 @@ function OwnKeyPanel({ ownKey, flash, run }: { ownKey: OwnKeyControl; flash: (m:
         <label>Monthly limit (£)<input name="cap" inputMode="decimal" value={cap} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setCap(e.target.value)} /></label><button className="secondary">Save limit</button></form>}
       <div className="row"><button className="secondary" onClick={() => { ownKey.switchOff(); flash("AI switched off and your key forgotten in this browser."); }}>Switch off and forget my key</button></div>
     </> : <>
-      <p>Optional. With your own AI key, or a model running on your computer, CoverLens can fill in agreements from documents, read what they cover and answer questions from them, with the page each answer comes from. You pay the AI service directly, usually a few pence per document; a local model is free. Without AI switched on, CoverLens never connects anywhere.</p>
+      <p>Optional. With your own AI key, or a model running on your computer, CoverLens can fill in agreements from documents, read what they cover and answer questions from them, with the page each answer comes from. You pay the AI service directly, usually a few pence per document; a local model is free. With AI off, CoverLens does not send your records or documents anywhere.</p>
       <form className="form" onSubmit={on} autoComplete="off">
         <label className="wide">AI service<select name="kind" value={kind} onChange={(e: React.ChangeEvent<HTMLSelectElement>) => pick(e.target.value as AiKind)}>
           {(Object.keys(AI_SERVICES) as AiKind[]).map(k => <option key={k} value={k}>{AI_SERVICES[k].label}</option>)}</select></label>
@@ -927,12 +929,12 @@ function OwnKeyPanel({ ownKey, flash, run }: { ownKey: OwnKeyControl; flash: (m:
           <label>Model name<input name="model" value={model} placeholder={server === "ollama" ? "for example llama3.3" : "the model loaded in LM Studio"} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setModel(e.target.value)} /></label>
           <p className="wide muted small">{server === "ollama" ? <>Ollama must allow this site once. On a Mac, run <code>launchctl setenv OLLAMA_ORIGINS "{origin}"</code> in Terminal and restart Ollama; on Windows, add the user variable OLLAMA_ORIGINS with the value {origin}.</> : <>In LM Studio, start the local server and switch on CORS in its server settings.</>} Your browser may ask to allow this site to reach this computer: allow it. Small models find less; answers are still checked against your documents.</p>
         </> : <>
-          <label className="wide">{svc.label.replace(/ \(.*\)$/, "")} API key<input name="key" type="password" autoComplete="off" spellCheck={false} placeholder={svc.keyHint} required /></label>
+          <label className="wide">{keyName} API key<input name="key" type="password" autoComplete="off" spellCheck={false} placeholder={svc.keyHint} required /></label>
           <label>Model<input name="model" value={model} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setModel(e.target.value)} /></label>
           <label>Monthly limit (£)<input name="cap" inputMode="decimal" defaultValue={(ownKey.capPence / 100).toFixed(2)} /></label>
         </>}
         <label className="check wide"><input type="checkbox" name="remember" />Remember {local ? "this choice" : "my key"} in this browser (otherwise it is forgotten when you close the page)</label>
-        {!local && <p className="wide muted small">Your key is never part of your records or backups and is sent only to {svc.label.replace(/ \(.*\)$/, "")}. Create a key at {svc.keyUrl} and give it a spending limit there too.{kind === "chatgpt" ? " OpenAI's own service does not accept calls from web pages, so ChatGPT's models are reached through OpenRouter: create an OpenRouter account and key there. A ChatGPT Plus subscription or an OpenAI key cannot be used here." : ""} Life and health documents are only read if you tick the box each time.</p>}
+        {!local && <p className="wide muted small">Your key is never part of your records or backups and is sent only to {keyName}. Create a key at {svc.keyUrl} and give it a spending limit there too.{kind === "chatgpt" ? " OpenAI's own service does not accept calls from web pages, so ChatGPT's models are reached through OpenRouter: create an OpenRouter account and key there. A ChatGPT Plus subscription or an OpenAI key cannot be used here." : ""} Life and health documents are only read if you tick the box each time.</p>}
         <div className="actions"><button>Switch on AI</button></div>
       </form>
     </>}
