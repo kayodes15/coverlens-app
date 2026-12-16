@@ -119,3 +119,10 @@ input[type=checkbox]{accent-color:var(--accent)}
 .team-portrait { display: block; width: 100%; height: auto; aspect-ratio: 4 / 5; object-fit: cover; object-position: 50% 20%; border-radius: 1rem; background: #e2e8f0; margin-bottom: .2rem; }
 .team-title { color: #475569; font-size: .875rem; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; border: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+/* Long names without spaces wrap instead of widening the page (launch check, Dec 2026). */
+.card,.list li,.flag,.alert,.answer{overflow-wrap:anywhere}
+.head>div,.list li>*{min-width:0}
+.cards{grid-template-columns:repeat(auto-fill,minmax(min(340px,100%),1fr))}
+.card .row>button{max-width:100%;white-space:normal}
+.menu{min-height:44px}
+@media (max-width:900px){.menu{min-height:44px;padding:8px 14px}}

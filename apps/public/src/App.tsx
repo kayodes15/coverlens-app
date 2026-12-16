@@ -83,7 +83,7 @@ export function App({ store, today, edition = "public", ai, ownKey }: { store: S
       <nav id="nav" aria-label="Main">{pages.map(([id, label]) => <a key={id} href={"#" + id} aria-current={page === id ? "page" : undefined} onClick={(e: React.MouseEvent) => { e.preventDefault(); go(id); }}>{label}</a>)}</nav>
       <div className="device">
         <strong><Lock /> {personal ? "On your home server" : store.persistent ? "On this device only" : "Not being saved"}</strong>
-        <p>{personal ? "Stored on your server, documents encrypted. Only you can see your records." : ownKey?.on ? "AI is on: only what you choose to read goes to Anthropic, with your key." : store.persistent ? "Nothing is sent to CoverLens or anyone else." : "This browser blocked local storage. Export a backup before you close the page."}</p>
+        <p>{personal ? "Stored on your server, documents encrypted. Only you can see your records." : ownKey?.on ? "AI is on: only the documents you choose to read go to the AI service you picked, with your key." : store.persistent ? "Your records stay in this browser. Nothing is sent to CoverLens. AI is off unless you switch it on." : "This browser blocked local storage. Export a backup before you close the page."}</p>
         <p className="muted">{s.settings.lastBackupOn ? "Last backup " + prettyDate(s.settings.lastBackupOn) : "No backup exported yet"}</p>
         <button className="secondary" onClick={() => go("backup")}>Export backup</button>
       </div>
@@ -129,7 +129,8 @@ function Overview({ s, today, go, save, flash, run, personal }: Ctx) {
   const t = totals(s, today), soon = upcoming(s, today).filter(e => daysUntil(today, e.date) <= 90).slice(0, 6), checks = coverageChecks(s, today);
   if (!s.agreements.length) return <section className="empty card">
     <h2>Start with what you already pay for</h2>
-    <p>Add your insurance, contracts and subscriptions, or try CoverLens with a made up household first. {personal ? "Everything is stored on your home server." : "Everything stays in this browser."}</p>
+    <p><strong>Track what you pay, what is covered and when each agreement renews or needs notice.</strong></p>
+    <p>Add your insurance, contracts and subscriptions, or try CoverLens with a made up household first. {personal ? "Everything is stored on your home server." : "Everything stays in this browser."} Renewal reminders come from your own calendar: export the dates from Calendar.</p>
     <div className="row"><button onClick={() => { openAddForm = true; go("agreements"); }}>Add an agreement</button>
       <button className="secondary" onClick={() => run(async () => { await save(sampleSnapshot(today)); flash("Sample household loaded. Remove it any time with the Remove the sample button."); })}>Try with sample data</button></div>
   </section>;
@@ -300,7 +301,7 @@ function BulkAdd({ s, today, ai, store, save, flash, run, done }: { s: Snapshot;
       <p>Choose the documents you have, for one policy or many (for example home insurance, life assurance, a phone contract). Each is read, then they are sorted into agreements by policy number, provider and type. You check everything before it is saved.</p>
       {files.length > 0 && <ul className="chosen">{files.map(f => <li key={f.id}><strong>{f.file.name}</strong> <button type="button" className="link" onClick={() => setFiles(files.filter(x => x.id !== f.id))}>Remove</button></li>)}</ul>}
       <label>Documents (PDF, image or text, up to 10 MB each, up to 20)<input type="file" multiple accept=".pdf,.png,.jpg,.jpeg,.txt,application/pdf,image/png,image/jpeg,text/plain" onChange={choose} /></label>
-      <p className="muted small">The text of each document is sent to Claude (paid API, not used for training). Include life or health documents only if you are happy to send them. Photos are kept but not read.</p>
+      <p className="muted small">The text of each document is sent to the AI service you chose. Include life or health documents only if you are happy to send them. Photos are kept but not read.</p>
       {progress && <p role="status">{progress}</p>}
       <div className="row"><button type="button" disabled={!files.length || aiOn === false} onClick={read}>Read and sort {files.length || ""} {files.length === 1 ? "document" : "documents"}</button><button type="button" className="secondary" onClick={cancel}>Cancel</button></div>
       {aiOn === false && <p className="muted small">AI is switched off on the server. Use Add agreement and type the details.</p>}
@@ -412,7 +413,7 @@ function Agreements({ s, today, store, save, flash, run, ai, personal }: Ctx) {
         {files.length > 0 && <p className="muted small">{files.length === 1 ? "It is" : "They are"} saved with the agreement{personal ? ", encrypted on your server" : " in this browser"}. {uploaded && <button type="button" className="link" onClick={reset}>Start again</button>}</p>}
         {ai && aiOn && files.length > 0 && (readable.length === 0 ? <p className="muted small">Photos and scans cannot be read yet. Type the details below.</p>
           : <div className="row"><button type="button" className="secondary" onClick={detect} disabled={!!found}>{found ? "Filled in from the documents" : readable.length > 1 ? `Fill in from all ${readable.length} documents with AI` : "Fill in from the document with AI"}</button>
-            <span className="muted small">Sends the text to Claude (paid API, not used for training). For life or health documents, only if you are happy to send them.{readable.length < files.length ? " Photos are kept but not read." : ""}</span></div>)}
+            <span className="muted small">Sends the text to the AI service you chose. For life or health documents, only if you are happy to send them.{readable.length < files.length ? " Photos are kept but not read." : ""}</span></div>)}
         {found && found.dropped > 0 && <p className="muted small">{found.dropped} {found.dropped === 1 ? "detail was" : "details were"} left out because the quoted words were not on the page or did not say that.</p>}
         {(() => {
           // Say straight away when the documents belong to an agreement already recorded.
@@ -436,7 +437,7 @@ function Agreements({ s, today, store, save, flash, run, ai, personal }: Ctx) {
       <label>If someone else, who<input name="newSubject" maxLength={80} placeholder="For example: Partner, or the car" /></label>
       <label>Price (£), blank if unknown<input name="price" inputMode="decimal" defaultValue={pounds(fv("amountPence"))} />{src("amountPence")}</label>
       <label>Paid<select name="frequency" defaultValue={String(fv("frequency") ?? "monthly")}><option value="monthly">Monthly</option><option value="annual">Yearly</option><option value="quarterly">Quarterly</option><option value="weekly">Weekly</option><option value="one-off">One off</option></select>{src("frequency")}</label>
-      <label>Start date<input name="start" type="date" defaultValue={String(fv("startDate") ?? "")} />{src("startDate")}</label>
+      <label>Start date (needed if in force)<input name="start" type="date" defaultValue={String(fv("startDate") ?? "")} />{src("startDate")}</label>
       <label>Current period ends (renewal is the next day)<input name="end" type="date" defaultValue={String(fv("endDate") ?? "")} />{src("endDate")}</label>
       <label>Notice needed to cancel<input name="notice" type="number" min="0" max="365" /></label>
       <label>Notice in<select name="noticeUnit"><option value="days">Days</option><option value="months">Months</option></select></label>
@@ -591,7 +592,7 @@ function OfferCheck({ s, today, save, flash, run, go, ai, personal }: Ctx) {
     await save(next); flash("Saved as a quote under Agreements. Record there whether you took it or declined it.");
   });
   return <>
-    <p>Someone selling you something? Enter what they offer and see what you may already have. {personal ? "Nothing is sent to the AI unless you choose to check your documents." : "Nothing here leaves your device."}</p>
+    <p>Someone selling you something? Enter what they offer and see what you may already have. {personal ? "Nothing is sent to the AI unless you choose to check your documents." : "What you enter here stays in this browser."}</p>
     <div className="two offer">
       <form className="card form" onSubmit={submit}>
         <h2>The offer</h2>
@@ -637,7 +638,7 @@ function OfferAi({ s, ai, input, run }: { s: Snapshot; ai: AiClient; input: Offe
   return <div className="card ai">
     <h3>Check your documents with AI</h3>
     {!r ? <>
-      <p className="muted small">Sends the items above and the text of documents for agreements in force to Claude (paid API, not used for training). Only wording found on the page is shown. Nothing is saved.</p>
+      <p className="muted small">Sends the items above and the text of documents for agreements in force to the AI service you chose. Only wording found on the page is shown. Nothing is saved.</p>
       <SensitiveBox s={s} checked={include} set={setInclude} />
       <div className="row"><button type="button" className="secondary" onClick={() => run(async () => setR(await ai.offerCheck(input.subject, input.covers, include)))}>Check my documents</button></div>
     </> : <>
@@ -667,7 +668,7 @@ function Ask({ s, ai, run }: Ctx & { ai: AiClient }) {
       <label className="wide">Your question<textarea name="question" required minLength={3} maxLength={1000} rows={3} value={question} onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) => setQuestion(e.target.value)} /></label>
       <label>About<select value={agreementId} onChange={(e: React.ChangeEvent<HTMLSelectElement>) => setAgreementId(e.target.value)}><option value="">All agreements</option>{s.agreements.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}</select></label>
       <div className="wide"><SensitiveBox s={s} agreementId={agreementId || null} checked={include} set={setInclude} /></div>
-      <p className="muted small wide">Sends your question, your entries and the text of the chosen documents to Claude (paid API, not used for training).</p>
+      <p className="muted small wide">Sends your question, your entries and the text of the chosen documents to the AI service you chose.</p>
       <div className="actions wide"><button disabled={!status?.enabled}>Ask</button></div>
     </form>
     {answers.map(({ q, r }, i) => <section key={answers.length - i} className="card answer" aria-live={i === 0 ? "polite" : undefined}>
@@ -723,7 +724,7 @@ function AiReview({ s, ai, documentId, run, flash, reload, close }: { s: Snapsho
   return <div className="card highlight ai">
     <div className="head"><h2>Read with AI: {d.name}</h2><button type="button" className="link" onClick={close}>Close</button></div>
     {!result ? <>
-      <p>The document's text is sent to Claude (paid API, not used for training) to find what it covers, amounts and dates. Nothing is saved until you confirm each item.</p>
+      <p>The document's text is sent to the AI service you chose to find what it covers, amounts and dates. Nothing is saved until you confirm each item.</p>
       {sensitive && <label className="check"><input type="checkbox" checked={include} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setInclude(e.target.checked)} />This agreement may include medical details. Send it anyway.</label>}
       <div className="row"><button type="button" disabled={sensitive && !include} onClick={() => run(async () => { setResult(await ai.extract(documentId, d.agreementId, include)); })}>Read document</button></div>
     </> : <>
@@ -769,7 +770,7 @@ function ReadAll({ s, ai, run, flash, reload, close }: { s: Snapshot; ai: AiClie
     {!results && waiting.length > 0 && <div className="flag"><strong>{waiting.length} {waiting.length === 1 ? "document was" : "documents were"} read but not confirmed.</strong> Review them now at no cost; they are not read again.
       <div className="row"><button type="button" onClick={() => setResults(waiting.map(w => ({ docId: w.documentId, r: { id: w.id, proposals: w.proposals, costPence: 0 } })))}>Review {waiting.length} unconfirmed {waiting.length === 1 ? "read" : "reads"}</button></div></div>}
     {!results ? <>
-      <p>{todo.length ? `${todo.length} ${todo.length === 1 ? "document has" : "documents have"} not been read yet.` : sensitiveCount ? "Only life or health documents are left to read: tick the box below to include them." : "Every document has been read."} Each is sent to Claude (paid API, not used for training) to find what it covers, amounts and dates. You review everything before anything is saved. Long booklets cost more, about 20 to 30p for 100 pages.</p>
+      <p>{todo.length ? `${todo.length} ${todo.length === 1 ? "document has" : "documents have"} not been read yet.` : sensitiveCount ? "Only life or health documents are left to read: tick the box below to include them." : "Every document has been read."} Each is sent to the AI service you chose to find what it covers, amounts and dates. You review everything before anything is saved. Long booklets cost more, about 20 to 30p for 100 pages.</p>
       {sensitiveCount > 0 && <label className="check"><input type="checkbox" checked={include} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setInclude(e.target.checked)} />Also read {sensitiveCount} life or health {sensitiveCount === 1 ? "document" : "documents"}, which may include medical details</label>}
       {progress ? <p role="status">{progress}</p> : <div className="row"><button type="button" disabled={!todo.length} onClick={start}>Read {todo.length} {todo.length === 1 ? "document" : "documents"}</button></div>}
     </> : <>
@@ -798,7 +799,7 @@ function Documents({ ai, reload, personal, s, today, store, save, flash, run }: 
   const open = (id: string, name: string) => run(async () => { const b = await store.getFile(id); if (!b) throw new Error(personal ? "File missing on the server" : "File missing from this browser"); download(name, b); });
   if (!s.agreements.length) return <p className="card muted">Add an agreement first, then attach its documents.</p>;
   return <>
-    <p>Keep policy schedules, terms and letters with each agreement. {personal ? "Files are stored encrypted on your home server." : "Files stay in this browser and are included in backups. There is no reading or scanning of documents in this edition."}</p>
+    <p>Keep policy schedules, terms and letters with each agreement. {personal ? "Files are stored encrypted on your home server." : "Files stay in this browser and are included in backups. Nobody reads them unless you switch on AI in Backup and privacy and choose to read one; then its text goes to the AI service you picked."}</p>
     <form className="card form" onSubmit={add}><h2>Add a document</h2>
       <label>Agreement<select name="agreement" required>{s.agreements.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}</select></label>
       <label>File (PDF, image or text, up to 10 MB)<input name="file" type="file" accept=".pdf,.png,.jpg,.jpeg,.txt,application/pdf,image/png,image/jpeg,text/plain" required /></label>
@@ -961,7 +962,7 @@ function Backup({ personal, ownKey, s, today, store, save, flash, run }: Ctx) {
       <li>The server is backed up nightly. You can also export your own copy here.</li>
     </ul></section> : <section className="card"><h2>Your privacy</h2><ul>
       <li>Everything you enter, including documents, is stored only in this browser on this device.</li>
-      <li>CoverLens has no account, no server for your data, no analytics and no advertising. The page blocks its own network connections, except to Anthropic if you switch on AI with your own key below.</li>
+      <li>CoverLens has no account, no server for your data, no analytics and no advertising. The page blocks its own network connections, except to the one AI service you pick if you switch on AI with your own key below.</li>
       <li>Clearing your browser data, private windows, or a lost device can remove it. Export backups regularly.</li>
       <li>Browsers limit how much a site can store. {usage} {persisted === true ? "· Storage marked as persistent." : persisted === false ? "· The browser may clear storage when space runs low." : ""}</li>
     </ul>{persisted === false && <button className="secondary" onClick={() => run(async () => { const ok = await navigator.storage?.persist?.(); setPersisted(!!ok); flash(ok ? "The browser will keep this data unless you clear it." : "The browser did not agree. Keep backups."); })}>Ask the browser to keep my data</button>}</section>}
